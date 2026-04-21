@@ -1,0 +1,27 @@
+# Backups automáticos de Blender
+*.blend1
+
+# Archivos de IDE
+.theia/
+*.swp
+local.properties
+.idea/
+.gradle/
+
+# Carpetas de procesamiento intermedio
+scripts/input_moon-black/
+scripts/input_moon-black_stars/
+scripts/output_stars_c1.25/
+scripts/output_stars_c1.25_rotadas/
+scripts/output_stars_c1.25_rotadas_1bit/
+
+# Archivos de trabajo
+test_background.psd
+assets/background.png
+
+# Código de terceros Waveshare
+esp32/demo/
+
+# Claude Code
+.claude/
+.github/
