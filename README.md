@@ -66,7 +66,7 @@ The 29 images were rendered in Blender using real NASA lunar surface textures, p
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/pablocabovianco/lunar-phase-display.git
+   git clone https://github.com/pablocabovianco/moon-phase-display.git
    ```
 
 2. **Configure Wi-Fi credentials**
