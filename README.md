@@ -6,7 +6,12 @@ A decorative smart frame that shows the current moon phase in real time using a 
 
 The ESP32 wakes up daily, connects to Wi-Fi to sync the time via NTP, calculates the current lunar phase using the Julian Day algorithm, and displays one of 29 pre-rendered images on the e-ink screen. The image stays visible without any power draw until the next update.
 
-The 29 images were rendered in Blender using real NASA lunar surface textures, processed with Python (Atkinson dithering), and converted to 1-bit BMP for the e-ink display.
+- Wakes up every day at **02:00 local time** and goes back to deep sleep right after drawing.
+- Wi-Fi and NTP have timeouts (10 s each). If the network is unavailable, the time kept by the ESP32's RTC is used (valid only if it was synced before and power was not lost).
+- If there is no valid time at all, the display is **not** touched (it keeps showing the last moon) and the ESP32 retries in 1 hour.
+- A full refresh of the panel takes **22 s** for black and white images and **34 s** when there is a red layer (measured: 22.06 s and 34.28 s, repeatable to the millisecond).
+
+The 29 images were rendered in Blender using real NASA lunar surface textures, processed with Python (Atkinson dithering), and compressed with zlib: the 29 images take 275 KB of flash instead of 2.3 MB.
 
 ---
 
@@ -15,8 +20,7 @@ The 29 images were rendered in Blender using real NASA lunar surface textures, p
 | Component | Details |
 |-----------|---------|
 | Microcontroller | ESP32-WROOM-32 |
-| Display | Waveshare 13.3" e-ink tri-color — GDEM133Z91 (960×680 px) |
-| Resolution | 960×680 px |
+| Display | Waveshare 13.3inch e-Paper HAT (B), black/white/red — GxEPD2 driver `GDEM133Z91` (960×680 px) |
 
 ### Wiring (ESP32 → e-ink HAT)
 
@@ -35,14 +39,19 @@ The 29 images were rendered in Blender using real NASA lunar surface textures, p
 ## Repository structure
 
 ```
-├── firmware/               Arduino sketch for the ESP32
-│   ├── moon_phase_esp32.ino
-│   ├── BmpMono.h           BMP 1-bit parser and renderer
-│   ├── partitions.csv      Flash partition table (2.6 MB LittleFS)
-│   └── data/               29 moon images (moon_01.bmp … moon_29.bmp)
+├── firmware/
+│   └── moon_phase_esp32/       Arduino sketch for the ESP32
+│       ├── moon_phase_esp32.ino
+│       ├── ZbmImage.h          Reader for the compressed images
+│       ├── secrets.example.h   Wi-Fi credentials template (copy to secrets.h)
+│       ├── partitions.csv      Flash partition table (2.6 MB LittleFS)
+│       └── data/               29 compressed moon images (moon_01.zbm … moon_29.zbm)
+├── assets/
+│   └── moons/              Source images, 1-bit BMP (moon_01.bmp … moon_29.bmp)
 ├── scripts/
 │   ├── moon_index.py       Lunar phase index calculator (Python)
-│   └── moon_dither.py      Image pipeline: contrast → resize → Atkinson dither
+│   ├── moon_dither.py      Contrast → resize → Atkinson dithering
+│   └── convert_images.py   Black and white images → compressed .zbm files
 ├── blender/
 │   ├── moon_model.blend    3D moon model
 │   └── lunar_maps/         NASA/USGS surface textures (see Credits)
@@ -56,11 +65,12 @@ The 29 images were rendered in Blender using real NASA lunar surface textures, p
 ### Requirements
 
 - Arduino IDE 2.x
-- ESP32 board package (`espressif/arduino-esp32`)
+- ESP32 board package (`espressif/arduino-esp32`) **3.x** (tested with 3.3.0)
+- [arduino-littlefs-upload](https://github.com/earlephilhower/arduino-littlefs-upload) plugin, to upload the images
 - Libraries (install via Library Manager):
   - [GxEPD2](https://github.com/ZinggJM/GxEPD2)
   - LittleFS (included with the ESP32 package)
-- Python 3 + Pillow (`pip install Pillow`) — only needed to re-run the image pipeline
+- Python 3 + Pillow and NumPy (`pip install Pillow numpy`) — only needed to change the images
 
 ### Steps
 
@@ -71,21 +81,24 @@ The 29 images were rendered in Blender using real NASA lunar surface textures, p
 
 2. **Configure Wi-Fi credentials**
 
-   Open `firmware/moon_phase_esp32.ino` and set your network credentials:
+   Copy `firmware/moon_phase_esp32/secrets.example.h` to `secrets.h` in the same folder and set your network credentials:
    ```cpp
-   const char* SSID = "YOUR_WIFI_SSID";
-   const char* PASS = "YOUR_WIFI_PASSWORD";
+   #define WIFI_SSID "YOUR_WIFI_SSID"
+   #define WIFI_PASS "YOUR_WIFI_PASSWORD"
    ```
-   Adjust `GMT_OFFSET` for your timezone (default: UTC-3, Buenos Aires).
+   `secrets.h` is listed in `.gitignore`, so your credentials are never committed. The sketch won't compile without it.
+
+   Adjust `GMT_OFFSET` in `moon_phase_esp32.ino` for your timezone (default: UTC-3, Buenos Aires).
 
 3. **Upload the filesystem image**
 
-   In Arduino IDE: *Tools → ESP32 Sketch Data Upload* (or use the LittleFS plugin).  
-   This uploads the 29 BMP files from `firmware/data/` to the ESP32's flash.
+   Open `firmware/moon_phase_esp32/moon_phase_esp32.ino` in Arduino IDE, close the Serial Monitor (it holds the port), then press `Ctrl+Shift+P` → **Upload LittleFS to Pico/ESP8266/ESP32**.  
+   This uploads the 29 `.zbm` files from `data/` to the ESP32's flash. It replaces the whole LittleFS content but doesn't touch the firmware.
 
 4. **Flash the firmware**
 
-   Select *ESP32 Dev Module* as the board and upload `moon_phase_esp32.ino`.
+   Select *ESP32 Dev Module* as the board, set *Tools → Flash Mode* to **DIO**, and upload the sketch.  
+   The `partitions.csv` in the sketch folder is picked up automatically by the ESP32 core.
 
 ---
 
@@ -97,10 +110,10 @@ The 29 images cover one full lunar cycle (synodic month ≈ 29.53 days). Image 0
 Blender render (29 PNG frames, 680×960 px)
   ↓  composite with starfield background (not included)
 scripts/moon_dither.py
-  ↓  contrast ×1.25 → resize to 960×680 → Atkinson dithering → 1-bit PNG
-Manual conversion
-  ↓  PNG → BMP 1-bit (80 KB each)
-firmware/data/
+  ↓  contrast ×1.25 → resize → Atkinson dithering → 1-bit image (kept in assets/moons/)
+scripts/convert_images.py
+  ↓  rotate portrait images to 960×680 → zlib → .zbm (2–16 KB each)
+firmware/moon_phase_esp32/data/
   ↓  LittleFS on ESP32
 Waveshare 13.3" e-ink display
 ```
@@ -115,6 +128,26 @@ python scripts/moon_dither.py \
   --contrast 1.25
 ```
 
+To convert the images for the firmware:
+
+```bash
+python scripts/convert_images.py assets/moons --outdir firmware/moon_phase_esp32/data
+```
+
+### Using your own images
+
+No firmware changes are needed as long as the source images meet these requirements:
+
+| Requirement | Details |
+|-------------|---------|
+| Size | **680×960** (portrait, as the frame hangs) or **960×680** (the panel's native orientation). Portrait images are rotated 90° clockwise by the script |
+| Colors | **Black and white only**, any format Pillow reads (PNG, BMP...). Gray levels are rejected: dither them first |
+| Ink | Black pixels are drawn; white pixels are left blank. The palette order doesn't matter |
+| Names | `moon_01` … `moon_29`. Image 01 is the full moon, image 15 the new moon |
+| Red layer (optional) | `moon_XX_r`, same requirements; its black pixels are drawn in red, on top of the black layer |
+
+The `.zbm` format is documented at the top of `scripts/convert_images.py`.
+
 ---
 
 ## Lunar phase algorithm
@@ -128,6 +161,16 @@ int    index  = (int)(shifted / STEP) + 1;  // 1–29
 ```
 
 The same algorithm is available as a standalone Python script in `scripts/moon_index.py`.
+
+---
+
+## Troubleshooting
+
+- **Serial log**: the firmware prints a timestamped log at 115200 baud (reset reason, Wi-Fi/NTP timings, image, drawing and refresh time, next wake-up).
+- **`Image: /moon_XX.zbm: could not open`**: the images weren't uploaded to LittleFS, or `data/` still has the old BMP files (upload again after converting).
+- **`Busy Timeout!`**: GxEPD2 waits at most 25 s for the panel's BUSY signal. A black and white refresh takes 22 s, but with a red layer it takes 34 s, and the refresh is cut short when the wait expires. The sketch raises the limit to 60 s (`EPD_BUSY_TIMEOUT_MS`) through a driver subclass, without modifying the library. A high limit costs nothing as long as BUSY works, since the wait ends as soon as the panel releases it. If you do see the message, check the BUSY wiring.
+- **Boot loop after flashing**: set *Flash Mode* to DIO (QIO caused a reboot loop with core 3.3.0).
+- **Panel care** (Waveshare recommendation): wait at least 3 minutes between refreshes when testing, and refresh tri-color panels at least once every 24 h.
 
 ---
 
