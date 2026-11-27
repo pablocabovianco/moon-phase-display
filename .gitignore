@@ -25,3 +25,12 @@ esp32/demo/
 # Claude Code
 .claude/
 .github/
+
+# Credenciales Wi-Fi (usar secrets.example.h como plantilla)
+secrets.h
+
+# Archivos locales que no se suben (referencias, notas, PSD...)
+extras/
+
+# Python
+__pycache__/
