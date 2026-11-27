@@ -1,16 +1,16 @@
 from datetime import datetime, timezone
 import math
 
-# 1. Constantes astronómicas
-SYNODIC_MONTH = 29.530588853           # Duración media de un ciclo, en días
-HALF_CYCLE   = SYNODIC_MONTH / 2       # 14.7652944…
-STEP         = SYNODIC_MONTH / 29      # 1.01829617… días por imagen
+# Astronomical constants
+SYNODIC_MONTH = 29.530588853           # mean lunar cycle, in days
+HALF_CYCLE   = SYNODIC_MONTH / 2       # 14.7652944...
+STEP         = SYNODIC_MONTH / 29      # 1.01829617... days per image
 
-# 2. Fecha de referencia: Luna nueva 25-jun-2025 10:31 UTC
+# Reference new moon: 2025-06-25 10:31 UTC
 JD_NEW_2000 = 2460851.93819 
 
 def julian_day(dt: datetime) -> float:
-    """Convierte una fecha calendario a Día Juliano (UTC)."""
+    """Convert a calendar date to a Julian Day (UTC)."""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     y, m = dt.year, dt.month
@@ -26,15 +26,14 @@ def julian_day(dt: datetime) -> float:
     return jd
 
 def moon_image_index(date: datetime) -> int:
-    """Devuelve un entero 1-29 que corresponde a moon_XX.png."""
-    age = (julian_day(date) - JD_NEW_2000) % SYNODIC_MONTH          # 0 → Luna nueva
-    shifted = (age + HALF_CYCLE)                                    # 0 → Luna llena
-    index   = (int(shifted / STEP) + 1) % 29 + 1                          # 1-29, empieza llena
+    """Return the image number (1-29) for the given date."""
+    age = (julian_day(date) - JD_NEW_2000) % SYNODIC_MONTH          # 0 = new moon
+    shifted = (age + HALF_CYCLE)                                    # 0 = full moon
+    index   = (int(shifted / STEP) + 1) % 29 + 1                          # 1-29, starting at full moon
     return index
 
-# Defino el main para pruebas
 if __name__ == "__main__":
-    # Ejemplo de uso
+    # Example
     test_date = datetime(2025, 7, 17, tzinfo=timezone.utc)
     index = moon_image_index(test_date)
-    print(f"Índice de imagen lunar para {test_date.isoformat()}: {index}")
+    print(f"Moon image index for {test_date.isoformat()}: {index}")
