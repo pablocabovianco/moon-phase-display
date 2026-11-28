@@ -29,7 +29,7 @@ def moon_image_index(date: datetime) -> int:
     """Return the image number (1-29) for the given date."""
     age = (julian_day(date) - JD_NEW_2000) % SYNODIC_MONTH          # 0 = new moon
     shifted = (age + HALF_CYCLE)                                    # 0 = full moon
-    index   = (int(shifted / STEP) + 1) % 29 + 1                          # 1-29, starting at full moon
+    index   = int(shifted / STEP) % 29 + 1                          # 1-29, starting at full moon
     return index
 
 if __name__ == "__main__":
